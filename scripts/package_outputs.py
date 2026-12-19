@@ -4,14 +4,12 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import shutil
 import uuid
 from pathlib import Path
 
-from runtime import safe_title
-
+from project import media_errors, output_paths, probe_video, read_manifest, validate_title
 
 
 def source(path: Path, label: str) -> Path:
@@ -26,35 +24,41 @@ def main() -> int:
     parser.add_argument("--project", type=Path, required=True)
     parser.add_argument("--title", required=True)
     parser.add_argument("--video", type=Path, required=True)
-    parser.add_argument("--cover-horizontal", type=Path, required=True)
-    parser.add_argument("--cover-vertical", type=Path, required=True)
-    parser.add_argument("--copy", type=Path, required=True, dest="publish_copy")
+    parser.add_argument("--cover-horizontal", type=Path)
+    parser.add_argument("--cover-vertical", type=Path)
+    parser.add_argument("--copy", type=Path, dest="publish_copy")
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
 
-    try:
-        title = safe_title(args.title)
-    except ValueError as exc:
-        raise SystemExit(str(exc)) from exc
+    title = validate_title(args.title)
     project = args.project.expanduser().resolve()
-    manifest = project / "project.json"
-    if not manifest.is_file():
-        raise SystemExit(f"不是有效项目：{project}")
-    project_title = str(json.loads(manifest.read_text(encoding="utf-8")).get("title") or "")
-    if project_title != title:
-        raise SystemExit(f"标题与项目不一致：项目为 {project_title}，参数为 {title}")
+    manifest = read_manifest(project)
+    if manifest.get("title") != title:
+        raise SystemExit(f"标题与项目不一致：项目为 {manifest.get('title')}，参数为 {title}")
+    expected = output_paths(project, title, manifest["delivery"])
+    inputs = {
+        "video": (args.video, "--video"),
+        "coverHorizontal": (args.cover_horizontal, "--cover-horizontal"),
+        "coverVertical": (args.cover_vertical, "--cover-vertical"),
+        "publishCopy": (args.publish_copy, "--copy"),
+    }
+    mapping = []
+    for key, (path, option) in inputs.items():
+        if key in expected:
+            if path is None:
+                parser.error(f"完整发布包需要 {option}")
+            mapping.append((source(path, option), expected[key]))
+        elif path is not None:
+            parser.error(f"仅交付视频时不能提供 {option}")
     output = project / "产出"
-    output.mkdir(parents=True, exist_ok=True)
-    mapping = [
-        (source(args.video, "视频"), output / f"{title}.mp4"),
-        (source(args.cover_horizontal, "横版封面"), output / "封面-1920×1080.png"),
-        (source(args.cover_vertical, "竖版封面"), output / "封面-1080×1920.png"),
-        (source(args.publish_copy, "发布文案"), output / "发布文案.md"),
-    ]
     for _, dst in mapping:
         if dst.exists() and not args.overwrite:
             raise SystemExit(f"目标已存在：{dst}；如确需替换请明确使用 --overwrite")
 
+    errors = media_errors(probe_video(args.video.expanduser().resolve()), manifest)
+    if errors:
+        raise SystemExit("\n".join(errors))
+    output.mkdir(parents=True, exist_ok=True)
     staged: list[tuple[Path, Path]] = []
     try:
         for src, dst in mapping:

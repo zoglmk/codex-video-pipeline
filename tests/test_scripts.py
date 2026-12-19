@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import io
 import json
 import os
+import runpy
 import shutil
 import struct
 import subprocess
@@ -11,6 +13,7 @@ import unittest
 import wave
 import zlib
 from pathlib import Path
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,23 +58,74 @@ class PipelineScriptsTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.temp.cleanup()
 
+    def run_setup(self, command: str, *options: str, expect: int = 0) -> subprocess.CompletedProcess[str]:
+        environment = {
+            key: os.environ[key] for key in ("SYSTEMROOT", "WINDIR", "PATHEXT") if key in os.environ
+        }
+        environment.update(
+            HOME=str(self.root), USERPROFILE=str(self.root), PATH=str(self.root),
+            PYTHONUTF8="1", CODEX_VIDEO_PIPELINE_CONFIG=str(self.root / "config.json"),
+            PEXELS_API_KEY="fake-secret", VOLC_APP_ID="fake-id", VOLC_ACCESS_TOKEN="fake-secret",
+        )
+        result = run(
+            PYTHON, str(ROOT / "scripts" / "setup.py"), command, *options, "--json",
+            env=environment, expect=expect,
+        )
+        self.assertNotIn(self.root.name, result.stdout + result.stderr)
+        self.assertNotIn("fake-secret", result.stdout + result.stderr)
+        return result
+
     def test_setup_configure_does_not_write_secrets(self) -> None:
         config = self.root / "config.json"
-        result = run(
-            PYTHON,
-            str(ROOT / "scripts" / "setup.py"),
-            "configure",
-            "--recommended",
-            "--config",
-            str(config),
-            "--json",
-        )
-        report = json.loads(result.stdout)
+        example = json.loads((ROOT / "config.example.json").read_text(encoding="utf-8"))
+        self.assertEqual(example, {"schemaVersion": 1, "security": {"storeSecretsInProject": False}})
+        for options in ((), ("--recommended",)):
+            with self.subTest(options=options):
+                report = json.loads(self.run_setup("configure", *options, "--config", str(config)).stdout)
+                self.assertTrue(report["ok"])
+                self.assertFalse(report["secretsWritten"])
+                saved = json.loads(config.read_text(encoding="utf-8"))
+                self.assertTrue(saved.pop("createdAt"))
+                self.assertEqual(saved, example)
+                config.unlink()
+
+    def test_setup_doctor_needs_no_tools_or_config(self) -> None:
+        report = json.loads(self.run_setup("doctor").stdout)
         self.assertTrue(report["ok"])
-        text = config.read_text(encoding="utf-8").lower()
-        self.assertEqual(json.loads(config.read_text(encoding="utf-8"))["imageProvider"], "imagegen")
-        self.assertNotIn("api_key", text)
-        self.assertNotIn("token", text)
+        self.assertEqual(report["actions"], [])
+        self.assertFalse(report["config"]["required"])
+        self.assertFalse(report["config"]["ready"])
+        self.assertIsNone(report["config"]["error"])
+        self.assertFalse((self.root / "config.json").exists())
+        for name in ("hyperframes", "node", "npm", "npx", "ffmpeg", "ffprobe"):
+            self.assertEqual(report["optional"][name], {"ready": False})
+        self.assertNotIn("pexelsApiKey", report["optional"])
+        self.assertNotIn("doubaoCredentials", report["optional"])
+        self.assertNotIn("executable", report["python"])
+
+    def test_setup_legacy_config_is_read_only_and_redacted(self) -> None:
+        config = self.root / "config.json"
+        legacy = {"schemaVersion": 1, "renderer": "hyperframes", "ttsProvider": "doubao"}
+        contents = json.dumps({**legacy, "imageProvider": str(self.root), "captionProvider": {"token": "fake-secret"}})
+        config.write_text(contents, encoding="utf-8")
+        report = json.loads(self.run_setup("doctor").stdout)
+        self.assertEqual(report["config"]["summary"], legacy)
+        self.assertEqual(report["actions"], [])
+        self.run_setup("configure", expect=1)
+        self.assertEqual(config.read_text(encoding="utf-8"), contents)
+        self.run_setup("configure", "--force", "--captions", "external-json")
+        saved = json.loads(config.read_text(encoding="utf-8"))
+        self.assertEqual(saved["captionProvider"], "external-json")
+        self.assertNotIn("ttsProvider", saved)
+        self.assertNotIn("realFootageProvider", saved)
+
+    def test_setup_invalid_config_is_reported(self) -> None:
+        config = self.root / "config.json"
+        config.write_text("fake-secret", encoding="utf-8")
+        report = json.loads(self.run_setup("doctor", expect=2).stdout)
+        self.assertFalse(report["ok"])
+        self.assertTrue(report["config"]["error"])
+        self.assertEqual(config.read_text(encoding="utf-8"), "fake-secret")
 
     def test_python_children_do_not_depend_on_python3_command(self) -> None:
         empty_path = self.root / "empty-bin"
@@ -147,6 +201,26 @@ class PipelineScriptsTest(unittest.TestCase):
         self.assertEqual(existing.read_bytes(), b"existing")
         self.assertEqual(list((project / "产出").iterdir()), [existing])
 
+    def test_source_receipt_uses_relative_asset_path(self) -> None:
+        manifest = self.root / "manifest.json"
+        output = self.root / "assets" / "clip.mp4"
+        candidate = {
+            "id": 1, "creator": {"name": "Example"},
+            "pageUrl": "https://www.pexels.com/video/1/",
+            "selectedFile": {"url": "https://videos.pexels.com/example.mp4"},
+        }
+        manifest.write_text(json.dumps({"candidates": [candidate]}), encoding="utf-8")
+        with patch("urllib.request.urlopen", return_value=io.BytesIO(b"example")), patch("builtins.print"):
+            module = runpy.run_path(str(ROOT / "scripts" / "pexels_video.py"))
+            args = module["build_parser"]().parse_args(
+                ["download", "--manifest", str(manifest), "--id", "1", "--output", str(output)]
+            )
+            self.assertEqual(args.handler(args), 0)
+        raw = output.with_suffix(".mp4.source.json").read_text(encoding="utf-8")
+        self.assertNotIn(self.root.name, raw)
+        entry = json.loads(raw)["file"]
+        self.assertEqual((entry["pathBase"], entry["path"]), ("receipt", output.name))
+
     @unittest.skipUnless(shutil.which("ffprobe"), "需要 ffprobe")
     def test_caption_receipt_survives_project_move(self) -> None:
         project = self.root / "原项目"
@@ -175,9 +249,10 @@ class PipelineScriptsTest(unittest.TestCase):
         )
         data = json.loads(receipt.read_text(encoding="utf-8"))
         self.assertEqual(data["audio"]["pathBase"], "receipt")
+        self.assertNotIn(self.root.name, json.dumps(data))
         moved = self.root / "移动 后的项目"
         shutil.move(str(project), moved)
-        run(
+        result = run(
             PYTHON,
             str(ROOT / "scripts" / "caption_gate.py"),
             "verify",
@@ -185,6 +260,8 @@ class PipelineScriptsTest(unittest.TestCase):
             str(moved / "captions" / "caption-receipt.json"),
             "--json",
         )
+        self.assertEqual(json.loads(result.stdout)["receipt"], receipt.name)
+        self.assertNotIn(self.root.name, result.stdout)
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "需要 FFmpeg")
     def test_end_to_end_gates(self) -> None:

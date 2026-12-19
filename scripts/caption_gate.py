@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""为基于真实语音的字幕生成防篡改凭据，并在发布前复核。"""
+"""记录语音和字幕文件的指纹，并在交付前复核。"""
 
 from __future__ import annotations
 
@@ -68,12 +68,12 @@ def emit(data: dict[str, Any], path: Path | None, as_json: bool = False) -> None
 
 
 def portable_path(path: Path, receipt_path: Path) -> tuple[str, str]:
-    """优先保存相对路径，使整个项目移动到另一台电脑后仍可验证。"""
+    """新凭据只保存相对路径，避免意外记录本机目录。"""
 
     try:
         relative = Path(os.path.relpath(path, receipt_path.parent))
     except ValueError:
-        return str(path), "absolute"
+        raise SystemExit("不能生成可移动的相对路径，请先将音频和字幕放到凭据所在项目中") from None
     return relative.as_posix(), "receipt"
 
 
@@ -128,9 +128,9 @@ def command_verify(args: argparse.Namespace) -> int:
     errors = []
     try:
         receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError):
         receipt = {}
-        errors.append(f"凭据无法读取：{exc}")
+        errors.append("字幕凭据不存在、无法读取或格式错误")
     audio_section = receipt.get("audio") or {}
     captions_section = receipt.get("captions") or {}
     audio = resolve_recorded_path(receipt_path, audio_section)
@@ -142,10 +142,10 @@ def command_verify(args: argparse.Namespace) -> int:
         ("字幕", captions, captions_section.get("sha256")),
     ):
         if not path.is_file():
-            errors.append(f"{label}文件不存在：{path}")
+            errors.append(f"{label}文件不存在")
         elif sha256(path) != expected:
             errors.append(f"{label}文件在对齐后发生变化")
-    report = {"ok": not errors, "receipt": str(receipt_path), "provider": receipt.get("provider"), "error": "; ".join(errors) if errors else None}
+    report = {"ok": not errors, "receipt": receipt_path.name, "provider": receipt.get("provider"), "error": "; ".join(errors) if errors else None}
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:

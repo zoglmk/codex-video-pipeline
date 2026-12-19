@@ -208,7 +208,7 @@ def command_download(args: argparse.Namespace) -> int:
             "pageUrl": selected["pageUrl"],
             "license": LICENSE_URL,
         },
-        "file": {"path": str(output), "bytes": total, "sha256": file_hash, "source": file_info},
+        "file": {"path": output.name, "pathBase": "receipt", "bytes": total, "sha256": file_hash, "source": file_info},
     }
     receipt_path = output.with_suffix(output.suffix + ".source.json")
     dump(receipt, receipt_path)

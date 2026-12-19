@@ -1,122 +1,65 @@
 # Codex Video Pipeline
 
-一个面向普通创作者的 AI 视频生产流水线：把一个主题或一份原始资料，推进为可发布的 MP4、横竖封面、发布文案与来源记录。
+给创作型 Agent 使用的视频 Skill。可以从一个意象、一段音乐、一份资料或已有工程开始，做一部原创短片、讲清一个操作，也可以只修一个镜头。
 
-它把多个 AI 能力串成一条完整流程：渲染交给 HyperFrames，图片默认使用 Codex 原生 `imagegen`，检索、配音和声学字幕使用当前 Agent 已有的能力或自选提供方。
+**工具由作品决定。** 不需要先安装指定渲染器、选择发布平台或配置某家服务。可以用代码构建三维场景与声音，采用手绘、实拍、录屏、剪辑，或结合多种技术。实际生成能力取决于当前 Agent、设备、可用工具与授权。
 
-## 它能做什么
+## 开始使用
 
-- 选题与权威资料核验
-- 口语脚本与动态叙事图
-- 图片、真实视频和来源追溯
-- 配音、基于真实语音的字幕对齐
-- HyperFrames 动效视频制作
-- 自带横竖版封面生成系统
-- 反 PPT、可读性、音视频和版权检查
-- 最终 MP4、横竖封面与发布文案打包
-- 首次配置向导与一条完整练习项目
+让支持 Skill 的 Agent 安装本仓库，或把仓库放到它的 Skill 目录中，文件夹名保留 `codex-video-pipeline`。例如可以直接对 Agent 说：
 
-## 安装
+> 请安装 https://github.com/zoglmk/codex-video-pipeline ，然后检查能否使用 $codex-video-pipeline。先不要安装其他软件或调用付费服务。
 
-### 方法一：交给 AI Agent（推荐）
+安装后直接给创作任务。下面是彼此独立的示例。
 
-把本仓库的 GitHub 链接发给你的 AI Agent：
+> 用 $codex-video-pipeline 做一部关于“回声”的短片。声音先出现，最后才看到声音从哪里来。其他由你发挥，只交成片。
 
-> 请安装这个 Skill，并使用 `$codex-video-pipeline` 帮我完成首次配置。每一步告诉我缺什么、为什么需要、怎样安全配置；配置完成后，用内置示例带我走完一次从输入到最终 MP4 和发布包的全过程。
+> 给展厅做一段方屏无声循环。用折纸表现四季交替。连播几次，确认首尾接得上。
 
-Agent 应使用自身支持的 Skill 安装机制处理这个 GitHub 仓库。无需先研究包管理命令。
+> 把这份虚构会议记录做成有旁白的操作教程。演示如何提取行动项，明确哪些决定还没定。我要视频、横竖封面和发布文案。
 
-### 方法二：手动安装
+> 只改最后五秒的声音，画面和前面的混音都保留。在新文件中交付。
 
-1. 下载或克隆本仓库。
-2. 把整个仓库放入你的 Agent 能识别的 Skill 目录，目录名保持 `codex-video-pipeline`。
-3. 在对话中调用 `$codex-video-pipeline`，让 Agent 执行首次配置。
+## 它如何工作
 
-不同 Agent 的 Skill 目录和安装方式不同，以对应产品文档为准。
+[创作指南](SKILL.md)把创意选择留给每部作品。可以先试最难的光影、动作或声音，也可以先剪出全片节奏。看过实际预演再决定怎样调整。教程和实测保留真实证据，创意短片可以靠画面与声音直接叙事。只在用户要求的范围内交付。
 
-## HyperFrames
+| 我需要 | 从这里开始 |
+|---|---|
+| 新创作、续作、局部修改 | [创作与交付](SKILL.md) |
+| 研究和操作演示 | [研究与脚本](references/research-and-script.md) · [虚构练习](references/example-run.md) |
+| 配音与字幕同步 | [字幕文件与验证](references/captions.md) |
+| 输出检查与发布准备 | [质量检查](references/quality-gates.md) · [封面与文案](references/cover-system.md) |
+| 使用可选命令行工具 | [首次使用](references/first-run.md) · [跨平台运行](references/cross-platform.md) · [项目与打包](references/project-contract.md) |
 
-Codex 用户直接在插件页安装 **HyperFrames**。其他 Agent 可以把 [HyperFrames GitHub 仓库](https://github.com/heygen-com/hyperframes) 交给 Agent 安装。
+## 可选脚本
 
-## 首次配置
-
-Agent 会依次完成：
-
-1. 运行只读环境检查，确认基本环境、HyperFrames 和配置状态。
-2. 创建不含密钥的提供方配置。
-3. Codex 默认使用原生 `imagegen`；其他 Agent 没有原生图片生成能力时，再引导接入图像生成接口。同时选择配音、声学字幕、真实视频与音乐方案。
-4. 缺少外部能力时逐项解释，不自动安装系统软件或调用付费 API。
-5. 运行内置示例，最终交付实际 MP4、两张封面和发布文案。
-
-你也可以在仓库目录运行。macOS / Linux：
+以下工具负责配置、项目管理和验收。创作与渲染由 Agent 使用适合本片的工具完成。使用脚本时需要 Python 3.10+，音视频探测另需 `ffprobe`。从仓库根目录运行，Windows 可将 `python3` 换成 `py -3` 或可用的 `python`。
 
 ~~~bash
 python3 scripts/setup.py doctor --json
-python3 scripts/setup.py guide
-python3 scripts/setup.py configure --recommended
+python3 scripts/project.py init --root videos --title 纸间 --size 1440x1440 --fps 24 --delivery video --audio silent
 ~~~
 
-Windows PowerShell（Codex 自带运行时通常使用 `python.exe`）：
-
-~~~powershell
-python scripts/setup.py doctor --json
-python scripts/setup.py guide
-python scripts/setup.py configure --recommended
-~~~
-
-如果普通 Windows 终端没有 `python`，再尝试把上述命令开头替换为 `py -3`。Skill 内部脚本会复用当前解释器，不再依赖名为 `python3` 的命令。完整说明见 [跨平台运行指南](references/cross-platform.md)。
-
-配置文件只记录提供方选择。Windows 默认位于 `%APPDATA%\codex-video-pipeline\config.json`，macOS / Linux 默认位于 `~/.config/codex-video-pipeline/config.json`；API Key、Token 和 Cookie 不会写入项目或仓库。
-
-## 内置示例
-
-示例主题是“让 AI 把杂乱会议记录变成行动清单”。它会检验整个链路，而不是只生成一个脚本。
-
-macOS / Linux：
+第一条只读盘点环境，缺少可选工具不阻止创作。第二条创建无声方屏项目，不会自动渲染。将自己渲染的 H.264 无音轨 MP4 放在该项目的 `renders/final.mp4` 后，可用：
 
 ~~~bash
-python3 scripts/example.py --root videos
+python3 scripts/package_outputs.py --project videos/纸间 --title 纸间 --video videos/纸间/renders/final.mp4
+python3 scripts/project.py verify --project videos/纸间 --json
 ~~~
 
-Windows PowerShell：
+`--delivery video` 只交视频，`package` 另含两张封面和文案。声音可选 `silent`（无音轨）、`sound`（有声，无需口播字幕凭据）或 `narrated`（有声并核对字幕凭据）。旧项目未指定这两项时，沿用完整发布包与字幕凭据检查。脚本支持一组常用 MP4 规格，其他格式用对应工具交付与验证。
 
-~~~powershell
-python scripts/example.py --root videos
+## 隐私与素材
+
+个人偏好、实际工程、媒体、语音授权和密钥保留在自己的工作区。示例使用虚构资料。配置文件只存工具偏好。分享前检查导出元数据、可见画面、日志和素材回执，不要上传用户目录、服务凭据或未经授权的素材。发布包准备完成后，是否公开发布由用户决定。
+
+## 开发与许可
+
+~~~bash
+python3 -m unittest discover -s tests -v
 ~~~
 
-然后把终端返回的项目路径交给 Agent：
+GitHub Actions 覆盖 Linux、macOS 和 Windows。部分媒体测试只有在安装 FFmpeg 和 ffprobe 时运行。
 
-> 使用 `$codex-video-pipeline` 继续这个项目，走完研究、脚本、动态叙事图、配音、真实语音字幕、HyperFrames 制作、封面、发布文案和验收，直到 `产出/` 中出现可发布文件。
-
-完整说明见 [首次运行指南](references/first-run.md)。
-
-## 自带封面系统
-
-流水线会从成片中提炼封面标题和主视觉，先分别生成横版、竖版无字底图，再用 HyperFrames 做准确的中文排版。两种比例分别重排，不会把一张图直接拉伸或裁切。
-
-输出前还会检查移动端缩略图，确保标题看得清、主视觉能解释选题、画面没有乱码和无关装饰。使用方法见 [封面系统](references/cover-system.md)。
-
-## 安全与版权
-
-- 不把 API Key、Token、Cookie 或登录凭据写入项目。
-- 不把“网络上能下载”当作“可以使用”。
-- 默认不抓取其他创作者的短视频作为素材。
-- Pexels 素材也保留创作者、素材页、许可证和文件指纹。
-- 最终字幕必须来自成片实际使用的旁白音频；字数估时只能预览。
-- 任何系统安装、付费 API 或大规模下载，都应先取得用户确认。
-
-## 跨平台支持
-
-- 支持 macOS、Windows 和 Linux 的 Python 3.10+ 环境；
-- 首次检查同时验证 FFmpeg、ffprobe、Node.js、npm、npx 和 HyperFrames；
-- 支持包含中文与空格的路径，并自动处理 Windows 禁止字符和保留文件名；
-- 字幕凭据使用可移动的相对路径，项目整体换目录或换电脑后仍可验证；
-- GitHub Actions 会在 macOS、Windows 和 Linux 上运行基础测试。
-
-## 参考
-
-需要补充多平台检索时，可以使用 [Agent Reach](https://github.com/Panniantong/Agent-Reach)。连续运动和反 PPT 检查的部分参考了 [rn-motion-director](https://github.com/Pluviobyte/rnskill/tree/main/skills/rn-motion-director)。
-
-## 许可证
-
-本仓库使用 [MIT License](LICENSE)。
+连续运动的早期设计参考了 [rn-motion-director](https://github.com/Pluviobyte/rnskill/tree/main/skills/rn-motion-director)。仓库采用 [MIT License](LICENSE)。外部素材和服务按各自许可使用。
